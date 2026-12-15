@@ -1,0 +1,18 @@
+# Visual Studio Code
+.vscode
+
+# ROS2 basic directories
+/build
+/install
+/log
+
+# Hard Links
+/docker/modules
+
+# Docker environment variables
+/docker/.env
+
+# Upstream checkouts, Python environment, recordings and fit outputs
+/upstream/
+/.venv/
+/runs/

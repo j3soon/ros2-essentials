@@ -89,7 +89,9 @@ compare_file_with_template(".devcontainer/create_env.sh")
 compare_file_with_template(".gitignore")
 compare_file_with_template("docker/.bashrc")
 compare_file_with_template("docker/.dockerignore", ignored_workspaces=["ros1_bridge_ws"])
-compare_file_with_template("docker/compose.yaml", ignored_workspaces=["ros1_bridge_ws"])
+# SysId uses a CPU-only ROS service without the template GPU and simulator mounts.
+compare_file_with_template("docker/compose.yaml", ignored_workspaces=["ros1_bridge_ws", "sysid_ws"])
 compare_file_with_template("docker/Dockerfile", ignored_workspaces=["ros1_bridge_ws", "rtabmap_ws"])
-compare_file_with_template("docker/cyclonedds.xml", ignored_workspaces=["ros1_bridge_ws"])
+# SysId configures localhost DDS discovery separately from its Go2 Ethernet profile.
+compare_file_with_template("docker/cyclonedds.xml", ignored_workspaces=["ros1_bridge_ws", "sysid_ws"])
 compare_file_with_template("README.md")

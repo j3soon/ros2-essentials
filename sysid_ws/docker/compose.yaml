@@ -1,0 +1,31 @@
+name: ros2-sysid-ws
+services:
+  sysid-ws:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      additional_contexts:
+        docker_modules: ../../docker_modules
+      args:
+        USER_UID: "${USER_UID:-1000}"
+        ISAAC_SIM_VERSION: ""
+        ISAAC_LAB_VERSION: ""
+        CARTOGRAPHER: ""
+        RTABMAP: ""
+        REALSENSE: ""
+    image: ros2-essentials/sysid-ws
+    container_name: ros2-sysid-ws
+    stdin_open: true
+    tty: true
+    command: /bin/bash
+    network_mode: host
+    working_dir: /home/ros2-essentials/sysid_ws
+    environment:
+      - RMW_IMPLEMENTATION=rmw_cyclonedds_cpp
+      - ROS_LOCALHOST_ONLY=1
+      - ROS_DOMAIN_ID=37
+      - RCUTILS_COLORIZED_OUTPUT=1
+      - ROS2_WS=/home/ros2-essentials/sysid_ws
+    volumes:
+      - ./cyclonedds.xml:/home/user/cyclonedds.xml:ro
+      - ../..:/home/ros2-essentials
