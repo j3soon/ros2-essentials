@@ -2,7 +2,7 @@
 
 [![GitHub code](https://img.shields.io/badge/code-blue?logo=github&label=github)](https://github.com/j3soon/ros2-essentials/blob/main/docker_modules/install_isaac_sim.sh)
 
-Isaac Sim 6.1.0 binary install, with `ISAAC_SIM_VERSION: "develop"` available for upstream source builds.
+The template defaults to the Isaac Sim 6.1.0 binary. Select `ISAAC_SIM_VERSION: "6.2.0"` for the latest stable binary or `ISAAC_SIM_VERSION: "develop"` for upstream source builds. For Kit-based Isaac Lab workflows pair Isaac Sim 6.2.0 with Isaac Lab 3.0.0 and check the GPU driver version listed for your platform. [Isaac Sim 6.2 requirements](https://docs.isaacsim.omniverse.nvidia.com/6.2.0/installation/requirements.html)
 
 > See [Last tested](../last-tested.md) for the latest validation status.
 

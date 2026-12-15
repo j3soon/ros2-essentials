@@ -87,15 +87,12 @@ elif [ "$ISAAC_SIM_VERSION" = "6.0.1" ]; then
         || exit 1
 
     ISAAC_SIM_STANDALONE_ARCHIVE="/tmp/isaac-sim-standalone-6.0.1-linux-x86_64.zip"
-elif [ "$ISAAC_SIM_VERSION" = "6.1.0" ]; then
-    echo "Installing Isaac Sim 6.1.0 (packaged with Python 3.12)..."
-    # Ref: https://docs.isaacsim.omniverse.nvidia.com/6.1.0/installation/install_workstation.html
-    cd /tmp \
-        && wget -q https://downloads.isaacsim.nvidia.com/isaac-sim-standalone-6.1.0-linux-x86_64.zip \
-            -O /tmp/isaac-sim-standalone-6.1.0-linux-x86_64.zip \
-        || exit 1
-
-    ISAAC_SIM_STANDALONE_ARCHIVE="/tmp/isaac-sim-standalone-6.1.0-linux-x86_64.zip"
+elif [ "$ISAAC_SIM_VERSION" = "6.1.0" ] || [ "$ISAAC_SIM_VERSION" = "6.2.0" ]; then
+    echo "Installing Isaac Sim $ISAAC_SIM_VERSION (packaged with Python 3.12)..."
+    # Ref: https://docs.isaacsim.omniverse.nvidia.com/6.2.0/installation/download.html
+    archive_name="isaac-sim-standalone-$ISAAC_SIM_VERSION-linux-x86_64.zip"
+    ISAAC_SIM_STANDALONE_ARCHIVE="/tmp/$archive_name"
+    wget -q "https://downloads.isaacsim.nvidia.com/$archive_name" -O "$ISAAC_SIM_STANDALONE_ARCHIVE"
 else
     echo "Error: Unsupported Isaac Sim version: $ISAAC_SIM_VERSION"
     exit 1
@@ -112,7 +109,7 @@ if [ "$ISAAC_SIM_VERSION" = "develop" ]; then
     rm -rf "$ISAAC_SIM_SOURCE_PATH" \
         && rm -rf "/home/$USERNAME/.cache/packman" \
         || exit 1
-elif [ "$ISAAC_SIM_VERSION" = "5.1.0" ] || [ "$ISAAC_SIM_VERSION" = "6.0.1" ] || [ "$ISAAC_SIM_VERSION" = "6.1.0" ]; then
+else
     # It's a bit unfortunate that we are currently manually compressing the source build and then extracting
     # it again to install, but without this process, the build will not be standalone (depends on `.cache`).
     echo "Extracting standalone package to $ISAACSIM_PATH..."
@@ -137,23 +134,21 @@ fi
 echo "Creating Isaac Sim directories with correct ownership to avoid permission issues after volume mount..."
 sudo mkdir -p /isaac-sim && sudo chown $USERNAME:$USERNAME /isaac-sim || exit 1
 
-if [ "$ISAAC_SIM_VERSION" = "develop" ] || [ "$ISAAC_SIM_VERSION" = "5.1.0" ] || [ "$ISAAC_SIM_VERSION" = "6.0.1" ] || [ "$ISAAC_SIM_VERSION" = "6.1.0" ]; then
-    echo "Creating Isaac Sim runtime directories with correct ownership to avoid permission issues after volume mount..."
-    mkdir -p /isaac-sim/kit/cache \
-        && mkdir -p /home/$USERNAME/.cache/ov \
-        && mkdir -p /home/$USERNAME/.local/lib/python3.12/site-packages/omni/cache \
-        && mkdir -p /home/$USERNAME/.local/lib/python3.11/site-packages/omni/cache \
-        && mkdir -p /home/$USERNAME/.cache/pip \
-        && mkdir -p /home/$USERNAME/.cache/nvidia/GLCache \
-        && mkdir -p /home/$USERNAME/.nv/ComputeCache \
-        && mkdir -p /home/$USERNAME/.nvidia-omniverse/logs \
-        && mkdir -p /home/$USERNAME/.local/lib/python3.12/site-packages/omni/logs \
-        && mkdir -p /home/$USERNAME/.local/lib/python3.11/site-packages/omni/logs \
-        && mkdir -p /home/$USERNAME/.local/share/ov/data \
-        && mkdir -p /home/$USERNAME/.local/lib/python3.12/site-packages/omni/data \
-        && mkdir -p /home/$USERNAME/.local/lib/python3.11/site-packages/omni/data \
-        && mkdir -p /home/$USERNAME/Documents \
-        || exit 1
-fi
+echo "Creating Isaac Sim runtime directories with correct ownership to avoid permission issues after volume mount..."
+mkdir -p /isaac-sim/kit/cache \
+    && mkdir -p /home/$USERNAME/.cache/ov \
+    && mkdir -p /home/$USERNAME/.local/lib/python3.12/site-packages/omni/cache \
+    && mkdir -p /home/$USERNAME/.local/lib/python3.11/site-packages/omni/cache \
+    && mkdir -p /home/$USERNAME/.cache/pip \
+    && mkdir -p /home/$USERNAME/.cache/nvidia/GLCache \
+    && mkdir -p /home/$USERNAME/.nv/ComputeCache \
+    && mkdir -p /home/$USERNAME/.nvidia-omniverse/logs \
+    && mkdir -p /home/$USERNAME/.local/lib/python3.12/site-packages/omni/logs \
+    && mkdir -p /home/$USERNAME/.local/lib/python3.11/site-packages/omni/logs \
+    && mkdir -p /home/$USERNAME/.local/share/ov/data \
+    && mkdir -p /home/$USERNAME/.local/lib/python3.12/site-packages/omni/data \
+    && mkdir -p /home/$USERNAME/.local/lib/python3.11/site-packages/omni/data \
+    && mkdir -p /home/$USERNAME/Documents \
+    || exit 1
 
 echo "Isaac Sim installation completed successfully!"

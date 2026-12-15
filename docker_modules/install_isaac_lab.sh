@@ -48,6 +48,8 @@ elif [ "$ISAAC_LAB_VERSION" = "3.0.0-beta2.patch1" ]; then
     ISAAC_LAB_GIT_REF="v3.0.0-beta2.patch1"
 elif [ "$ISAAC_LAB_VERSION" = "3.0.0-EA" ]; then
     ISAAC_LAB_GIT_REF="v3.0.0-EA"
+elif [ "$ISAAC_LAB_VERSION" = "3.0.0" ]; then
+    ISAAC_LAB_GIT_REF="v3.0.0"
 elif [ "$ISAAC_LAB_VERSION" = "develop" ]; then
     ISAAC_LAB_GIT_REF="develop"
 fi

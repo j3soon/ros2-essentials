@@ -2,7 +2,18 @@
 
 [![GitHub code](https://img.shields.io/badge/code-blue?logo=github&label=github)](https://github.com/j3soon/ros2-essentials/blob/main/docker_modules/install_isaac_lab.sh)
 
-Isaac Lab git install. The default is `3.0.0-EA`. Supported `ISAAC_LAB_VERSION` values are `2.3.0`, `2.3.2`, `3.0.0-beta2.patch1`, `3.0.0-EA`, and `develop`.
+Isaac Lab git install for a Kit-based workspace. The template defaults to `3.0.0-EA`. Supported `ISAAC_LAB_VERSION` values are `2.3.0`, `2.3.2`, `3.0.0-beta2.patch1`, `3.0.0-EA`, `3.0.0`, and `develop`.
+
+To select the stable Kit-based pair, set these build arguments in the workspace Compose file. [Isaac Lab 3.0.0 release](https://github.com/isaac-sim/IsaacLab/releases/tag/v3.0.0)
+
+```yaml
+build:
+  args:
+    ISAAC_SIM_VERSION: "6.2.0"
+    ISAAC_LAB_VERSION: "3.0.0"
+```
+
+For a kitless installation, see the host Pixi workflow. [SysId guide](../sysid-ws/index.md#kitless-isaac-lab-and-pace)
 
 > See [Last tested](../last-tested.md) for the latest validation status.
 
