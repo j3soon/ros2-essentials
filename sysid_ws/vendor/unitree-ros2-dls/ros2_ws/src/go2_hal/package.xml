@@ -1,0 +1,25 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>go2_hal</name>
+  <version>0.0.0</version>
+  <description>Unitree GO2 ROS2 HAL</description>
+  <maintainer email="unitree@unitree.com">Unitree</maintainer>
+  <license>BSD 3-Clause License</license>
+
+  <buildtool_depend>ament_cmake</buildtool_depend>
+
+  <depend>unitree_go</depend>
+  <depend>unitree_api</depend>
+  <depend>rclcpp</depend>
+  <depend>sensor_msgs</depend>
+  <depend>std_msgs</depend>
+  <depend>rosbag2_cpp</depend>
+  <depend>dls2_interface</depend>
+
+  <test_depend>ament_lint_auto</test_depend>
+  <test_depend>ament_lint_common</test_depend>
+
+  <export>
+    <build_type>ament_cmake</build_type>
+  </export>
+</package>
