@@ -7,8 +7,10 @@ services:
       additional_contexts:
         docker_modules: ../../docker_modules
         sysid_hal: ../vendor/unitree-ros2-dls
+        sysid_identification: ../vendor/sim2real-robot-identification
       args:
         USER_UID: "${USER_UID:-1000}"
+        SYSID_SIMULATION: "${SYSID_SIMULATION-YES}"
         ISAAC_SIM_VERSION: ""
         ISAAC_LAB_VERSION: ""
         CARTOGRAPHER: ""

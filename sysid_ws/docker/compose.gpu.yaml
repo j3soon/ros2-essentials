@@ -1,0 +1,3 @@
+services:
+  sysid-ws:
+    gpus: all

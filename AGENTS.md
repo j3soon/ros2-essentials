@@ -15,7 +15,7 @@
 - `cd <workspace>/docker && docker compose pull`: pulls a pre-built workspace image.
 - `cd <workspace>/docker && docker compose up -d`: starts containers in the background.
 - `cd <workspace>/docker && docker compose exec <service> bash`: opens a shell in the container.
-- `./scripts/create_workspace.sh <new_workspace_name>`: scaffolds a new workspace from `template_ws`.
+- Use `./scripts/create_workspace.sh <new_workspace_name>` to scaffold new workspaces from `template_ws`.
 - `./tests/test_all.sh`: runs linting scripts for structure and config validation.
 
 ## Coding Style & Naming Conventions
@@ -47,7 +47,8 @@
 - Keep commits focused so each change can be understood, validated, and reverted independently.
 - Commit messages must follow Conventional Commits. Keep the body short, explain the rationale, and include sources when relevant.
 - When `template_ws` changes require syncing other workspaces, make a separate minimal "unify" commit (preferred message: `feat: Unify workspaces style`).
-- If code/content is copied, include source and commit permalink in the commit message.
+- For a workspace generated with `create_workspace.sh`, record the exact command in the scaffold commit message. The parent commit identifies the template revision.
+- For other copied code or content, include the source and commit permalink in the commit message.
 - Check `git config user.name` and `git config user.email` before committing. Use the configured human identity as author and committer. If either is missing, ask the user. Never use a coding agent identity as author, committer, or co-author.
 - For commits created by a coding agent, include a validation paragraph naming checks and results. End the body with a separate plain `by <Harness> (<Model>)` line using the actual harness and full canonical lowercase model slug, such as `by Codex (gpt-5.6-sol)`. Verify the active model before committing if its slug is unclear.
 - The `by` line is the only agent attribution. Do not add co-author trailers or session links after it.

@@ -193,6 +193,15 @@ RUN --mount=type=cache,target=/home/$USERNAME/.cache/pip,sharing=private,uid=$US
         'torch==2.11.0+cpu' --extra-index-url https://download.pytorch.org/whl/cpu \
     && /home/$USERNAME/sysid-collector/bin/python -m pip install \
         'mujoco==3.13.0' 'readchar==4.2.1'
+# Install optional calibration environments after the hardware stack.
+ARG SYSID_SIMULATION="YES"
+COPY --chown=$USERNAME:$USERNAME install_simulation.sh /tmp/install_simulation.sh
+RUN --mount=type=bind,from=sysid_identification,source=pixi.toml,target=/tmp/sysid/pixi.toml \
+    --mount=type=bind,from=sysid_identification,source=pixi.lock,target=/tmp/sysid/pixi.lock \
+    --mount=type=bind,from=sysid_identification,source=sysid_isaaclab/pace-sim2real/source/pace_sim2real,target=/tmp/sysid/pace_sim2real \
+    --mount=type=cache,target=/home/$USERNAME/.cache/pip,sharing=private,uid=$USER_UID,gid=$USER_UID \
+    --mount=type=cache,target=/home/$USERNAME/.cache/rattler,sharing=private,uid=$USER_UID,gid=$USER_UID \
+    bash /tmp/install_simulation.sh && rm /tmp/install_simulation.sh
 COPY --chown=$USERNAME:$USERNAME \
      .bashrc /home/$USERNAME/.bashrc
 # TODO: Copy additional files here

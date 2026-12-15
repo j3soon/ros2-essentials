@@ -1,6 +1,6 @@
 # Go2 system identification
 
-The SysId workspace pairs IIT DLS Lab's Go2 data collection tools with the ROS 2 Essentials Humble container. Run the offline MuJoCo calibration on Linux with a CPU, or use the separate Isaac Lab/PACE environment. The ROS container uses Ubuntu 22.04, Python 3.10 and CycloneDDS. [DLS identification pipeline](https://github.com/iit-DLSLab/sim2real-robot-identification)
+The SysId workspace pairs IIT DLS Lab's Go2 data collection tools with the ROS 2 Essentials Humble container. Use the CPU-based MuJoCo fit or the kitless Isaac Lab/PACE fit for offline calibration. The ROS container uses Ubuntu 22.04, Python 3.10 and CycloneDDS. [DLS identification pipeline](https://github.com/iit-DLSLab/sim2real-robot-identification)
 
 ## Upstream sources
 
@@ -13,22 +13,35 @@ The sources are checked in under `sysid_ws/vendor/`. Each import commit records 
 | [DLS Unitree HAL](https://github.com/iit-DLSLab/unitree-ros2-dls/tree/16794ce92901236a6625a10d798ccd52efd37b8a) | `main` | `16794ce92901236a6625a10d798ccd52efd37b8a` |
 | [Unitree ROS 2](https://github.com/unitreerobotics/unitree_ros2/tree/66ae09858245ac3d2231c0cc209e36a88f8d7d03) | `master` | `66ae09858245ac3d2231c0cc209e36a88f8d7d03` (v0.3.0) |
 
-The Docker build uses the imported Go2 HAL, DLS interfaces and Unitree ROS 2 source. It builds against the installed Humble libraries, and the collector sources those same DLS messages. Isaac Sim, Isaac Lab, Cartographer, RTAB-Map and RealSense are disabled in Compose.
+The Docker build uses the imported Go2 HAL, DLS interfaces and Unitree ROS 2 source. It builds against the installed Humble libraries, and the collector sources those same DLS messages. Isaac Sim, Cartographer, RTAB-Map and RealSense are disabled in Compose.
+
+## Build the SysId image
+
+From `sysid_ws`, build the default image on an amd64 host. It includes the Go2 collector, a CPU environment for MuJoCo SysID, and the locked Python 3.12 environment for kitless Isaac Lab/PACE. The Docker build installs all three environments.
+
+```sh
+export USER_UID=$(id -u)
+docker compose -f docker/compose.yaml build
+```
+
+To build a collection-only image, set `SYSID_SIMULATION` to an empty value. Both build modes use the same image tag. This also selects the collection build on hosts where the upstream amd64 simulation lockfile cannot run.
+
+```sh
+SYSID_SIMULATION= docker compose -f docker/compose.yaml build
+```
 
 ## Reproduce the offline MuJoCo fit
 
-From `sysid_ws`, use [uv](https://docs.astral.sh/uv/getting-started/installation/) to install MuJoCo 3.13.0 with its SysID extras and PyTorch 2.11 CPU in a host virtual environment. These commands use the bundled, trusted DLS `.pt` files.
+From `sysid_ws`, open a shell in the default image. Use the preinstalled MuJoCo 3.13.0 environment with its SysID extras and PyTorch 2.11 CPU. These commands use the bundled, trusted DLS `.pt` files.
 
 ```sh
-uv venv --python 3.12 .venv
-uv pip install --python .venv/bin/python \
-    'mujoco[sysid]==3.13.0' 'torch==2.11.0+cpu' \
-    --extra-index-url https://download.pytorch.org/whl/cpu \
-    --index-strategy unsafe-best-match
+docker compose -f docker/compose.yaml run --rm --no-deps --pull never sysid-ws bash --norc
+```
 
+```sh
 export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MPLBACKEND=Agg
 identification=vendor/sim2real-robot-identification
-.venv/bin/python "$identification/sysid_mujoco/my_fit.py" \
+"$HOME/sysid-simulation/mujoco/bin/python" "$identification/sysid_mujoco/my_fit.py" \
     --robot go2 \
     --dataset "$identification"/datasets/go2/excitation_*.pt \
               "$identification/datasets/go2/trajectory_1.pt" \
@@ -43,13 +56,14 @@ Fit the excitation recordings and reserve the chirp for replay. The following co
 
 ```bash
 identification=vendor/sim2real-robot-identification
-.venv/bin/python "$identification/sysid_mujoco/my_fit.py" \
+mujoco_python="$HOME/sysid-simulation/mujoco/bin/python"
+"$mujoco_python" "$identification/sysid_mujoco/my_fit.py" \
     --robot go2 \
     --dataset "$identification"/datasets/go2/excitation_*.pt \
     --output-dir runs/go2-four-fit
 
 for model in nominal fitted; do
-    .venv/bin/python "$identification/sysid_mujoco/eval_fit.py" \
+    "$mujoco_python" "$identification/sysid_mujoco/eval_fit.py" \
         --robot go2 \
         --dataset "$identification/datasets/go2/trajectory_1.pt" \
         --model "runs/go2-four-fit/${model}.xml" \
@@ -65,16 +79,22 @@ After the actuator-only fit, repeat the fit with `--identify-link-mass`, then `-
 
 ## Kitless Isaac Lab and PACE
 
-Use the upstream Pixi lockfile in the identification checkout. This environment installs the kitless Isaac Lab 3.0.0 package, uses Python 3.12 and runs the Newton/MJWarp backend. Keep the Isaac Sim module disabled for this workflow. Run the example on a CUDA-capable host in a fresh shell and keep Warp's kernel cache in the workspace.
+Start the default image with the GPU Compose override. The image includes the upstream Pixi environment with Isaac Lab 3.0.0 and Python 3.12. The fit uses the Newton/MJWarp backend and stores Warp's kernel cache in the workspace. The default scene loads ground and sky assets from NVIDIA's asset server, so run this fit with internet access.
+
+```sh
+docker compose -f docker/compose.yaml -f docker/compose.gpu.yaml \
+    run --rm --no-deps --pull never sysid-ws bash --norc
+```
 
 ```sh
 mkdir -p runs/warp-cache
 export WARP_CACHE_PATH="$(realpath runs/warp-cache)"
-cd vendor/sim2real-robot-identification
-pixi install --locked -e isaaclab
-pixi run --locked -e isaaclab python sysid_isaaclab/my_fit.py \
-    --dataset datasets/go2/excitation_*.pt datasets/go2/trajectory_1.pt \
-    --visualizer none physics=newton_mjwarp
+identification="$(realpath vendor/sim2real-robot-identification)"
+"$HOME/bin/pixi" run --as-is -e isaaclab --manifest-path "$HOME/sysid-simulation/isaaclab/pixi.toml" \
+    python "$identification/sysid_isaaclab/my_fit.py" \
+    --dataset "$identification"/datasets/go2/excitation_*.pt \
+              "$identification/datasets/go2/trajectory_1.pt" \
+    --visualizer none physics=newton_mjwarp hydra.run.dir="$PWD/runs/go2-pace"
 ```
 
 For a short check of the pipeline add `--num_envs 80 env.sim2real.cmaes.max_iteration=1`. This ran one CMA-ES iteration over all five recordings on an NVIDIA RTX PRO 6000.
@@ -85,11 +105,9 @@ Inspect the upstream results before copying parameters. At the pinned revision `
 
 ### Build and check the Ethernet link
 
-From `sysid_ws`, build locally and start a shell. Compose defaults to loopback on ROS domain 37. The hardware commands select the named Ethernet adapter on ROS domain 0.
+From `sysid_ws`, build the image using either mode above and start a shell. Compose defaults to loopback on ROS domain 37. The hardware commands select the named Ethernet adapter on ROS domain 0.
 
 ```sh
-export USER_UID=$(id -u)
-docker compose -f docker/compose.yaml build
 docker compose -f docker/compose.yaml up -d --no-build --pull never
 docker compose -f docker/compose.yaml exec sysid-ws bash
 ```
