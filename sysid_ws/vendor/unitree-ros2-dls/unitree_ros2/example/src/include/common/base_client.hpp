@@ -44,10 +44,11 @@ class BaseClient {
         });
 
     req_puber_->publish(req);
-    auto status = response_future.wait_for(std::chrono::seconds(5));
+    auto status = rclcpp::spin_until_future_complete(
+        node_->get_node_base_interface(), response_future, std::chrono::seconds(5));
 
     Response response;
-    if (status == std::future_status::ready) {
+    if (status == rclcpp::FutureReturnCode::SUCCESS) {
       response = *response_future.get();
       if (response.header.status.code != 0) {
         std::cout << "error code: " << response.header.status.code << std::endl;
@@ -59,7 +60,7 @@ class BaseClient {
       }
       return UT_ROBOT_SUCCESS;
     }
-    if (status == std::future_status::timeout) {
+    if (status == rclcpp::FutureReturnCode::TIMEOUT) {
       return UT_ROBOT_TASK_TIMEOUT;
     }
     return UT_ROBOT_TASK_UNKNOWN_ERROR;

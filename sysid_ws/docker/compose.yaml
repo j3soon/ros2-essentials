@@ -6,6 +6,7 @@ services:
       dockerfile: Dockerfile
       additional_contexts:
         docker_modules: ../../docker_modules
+        sysid_hal: ../vendor/unitree-ros2-dls
       args:
         USER_UID: "${USER_UID:-1000}"
         ISAAC_SIM_VERSION: ""

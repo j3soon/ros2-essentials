@@ -348,7 +348,7 @@ def main(env_cfg):
     print(f"[INFO]: Gym action space: {env.action_space}")
 
     # Create optimization
-    bounds_params = env_cfg.sim2real.bounds_params.to(env.unwrapped.device)
+    bounds_params = torch.as_tensor(env_cfg.sim2real.bounds_params, device=env.unwrapped.device)
     articulation = env.unwrapped.scene["robot"]
     joint_order = env_cfg.sim2real.joint_order
     sim_joint_ids = torch.tensor([articulation.joint_names.index(name) for name in joint_order], device=env.unwrapped.device)

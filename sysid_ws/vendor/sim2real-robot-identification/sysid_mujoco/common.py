@@ -212,9 +212,11 @@ def build_fixed_base_model_xml(
     robot: str,
     actuator_mode: str = "general",
     actuator_gains: dict[str, tuple[float, float]] | None = None,
+    *,
+    output_dir: Path | None = None,
 ) -> Path:
     source_xml = get_robot_model_xml_path(robot)
-    output_dir = GENERATED_DIR / robot
+    output_dir = output_dir if output_dir is not None else GENERATED_DIR / robot
     output_dir.mkdir(parents=True, exist_ok=True)
     output_xml = output_dir / f"{robot}_fixed_base_sysid.xml"
 

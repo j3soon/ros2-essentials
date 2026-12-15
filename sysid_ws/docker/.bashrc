@@ -65,6 +65,7 @@ if [ $(arch) == "x86_64" ]; then
   source /usr/share/gazebo/setup.bash
 fi
 # TODO: Source other workspace environments as underlay
+source /home/user/sysid-hal/install/local_setup.bash
 # Source workspace environment
 source $ROS2_WS/install/setup.bash
 echo "Successfully built workspace and configured environment variables."

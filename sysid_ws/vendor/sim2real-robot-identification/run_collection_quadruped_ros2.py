@@ -20,11 +20,10 @@ sys.path.append(str(dir_path / ".."))
 ros_ws = dir_path / "ros2_ws"
 setup_bash = ros_ws / "install" / "setup.bash"
 
-if not setup_bash.exists():
-    print("Building the msgs first...")
-    subprocess.run(["colcon", "build"], cwd=ros_ws, check=True)
-
 if os.environ.get("SIM2REAL_ROBOT_IDENTIFICATION_SOURCED") != "1":
+    if not setup_bash.exists():
+        print("Building the msgs first...")
+        subprocess.run(["colcon", "build"], cwd=ros_ws, check=True)
     print("Sourcing ROS2 workspace and restarting script...")
     cmd = (
         f"source {shlex.quote(str(setup_bash))} && "
@@ -36,6 +35,7 @@ if os.environ.get("SIM2REAL_ROBOT_IDENTIFICATION_SOURCED") != "1":
 
 
 import rclpy 
+from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node 
 from dls2_interface.msg import BlindState, ControlSignal
 
@@ -400,7 +400,7 @@ class Data_Collection_Node(Node):
 
         # Publish the desired joint positions to the control signal --------------------------------
         control_signal_msg = ControlSignal()
-        #control_signal_msg.header.timestamp = int(self.get_clock().now().nanoseconds)
+        control_signal_msg.header.timestamp = self.get_clock().now().nanoseconds
         #control_signal_msg.header.sequence_id = int(self.sequence_id % 1000)  # To avoid overflow, we reset the sequence id after it reaches a certain value
         #self.sequence_id += 1
         control_signal_msg.control_mode = 1 
@@ -450,9 +450,13 @@ if __name__ == '__main__':
     gc.collect()
     gc.freeze()
 
-    rclpy.spin(data_collection_node, create_executor())
-    data_collection_node.destroy_node()
-    rclpy.shutdown()
+    try:
+        rclpy.spin(data_collection_node, create_executor())
+    except (KeyboardInterrupt, ExternalShutdownException):
+        pass
+    finally:
+        data_collection_node.destroy_node()
+        rclpy.try_shutdown()
 
     print("Data-Collection-Node is stopped")
     exit(0)

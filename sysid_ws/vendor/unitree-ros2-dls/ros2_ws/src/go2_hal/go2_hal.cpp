@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstring>
@@ -22,14 +23,10 @@
 
 class LowLevelCmdNode : public rclcpp::Node {
   public:
-    explicit LowLevelCmdNode() : Node("low_level_cmd_node") {
-      Init();
-      Start();
-      std::cout << "HAL GO2 started correctly." << std::endl;
-  }
+    explicit LowLevelCmdNode() : Node("low_level_cmd_node") {}
 
-  void Init();
-  void Start();
+    bool Init();
+    void Start();
 
   private:
     void InitLowCmd();
@@ -53,6 +50,8 @@ class LowLevelCmdNode : public rclcpp::Node {
     rclcpp::Subscription<unitree_go::msg::LidarState>::SharedPtr lidar_state_sub_;
     rclcpp::Subscription<unitree_go::msg::LowState>::SharedPtr low_state_sub_;
     rclcpp::TimerBase::SharedPtr timer_;
+    std::chrono::steady_clock::time_point last_control_signal_{};
+    std::chrono::steady_clock::time_point last_low_state_{};
 
     double lidar_time_offset_{0.0};
     double last_synchronized_stamp_{0.0};
@@ -72,18 +71,23 @@ class LowLevelCmdNode : public rclcpp::Node {
 };
 
 
-void LowLevelCmdNode::Init() {
+bool LowLevelCmdNode::Init() {
   
   // Deactivate any control mode on the robot
   client_ = std::make_shared<unitree::robot::g1::MotionSwitchClient>(this);
 
-  // HACK
-  int32_t ret = client_->ReleaseMode();
-  std::this_thread::sleep_for(std::chrono::seconds(1)); 
-  ret = client_->ReleaseMode();
-  std::this_thread::sleep_for(std::chrono::seconds(1)); 
-  ret = client_->ReleaseMode();
-  std::this_thread::sleep_for(std::chrono::seconds(1)); 
+  int32_t result = 0;
+  for (int attempt = 0; attempt < 3; ++attempt) {
+    result = client_->ReleaseMode();
+    if (result == 0) {
+      break;
+    }
+    std::this_thread::sleep_for(std::chrono::seconds(1));
+  }
+  if (result != 0) {
+    RCLCPP_ERROR(this->get_logger(), "Go2 motion mode release failed (%d)", result);
+    return false;
+  }
 
   // Create publishers and subscribers to talk with Unitree
   InitLowCmd(); 
@@ -117,6 +121,7 @@ void LowLevelCmdNode::Init() {
       ControlSignalMessageHandler(msg);
     }
   );
+  return true;
 }
 
 
@@ -198,6 +203,7 @@ void LowLevelCmdNode::Start() {
 // Publish states to DLS2 topics
 void LowLevelCmdNode::LowStateMessageHandler(const unitree_go::msg::LowState::SharedPtr msg) {
   low_state_ = *msg;
+  last_low_state_ = std::chrono::steady_clock::now();
   const double synchronized_stamp = SynchronizedTimestamp();
   // DLS2 header timestamp is in nanoseconds
   const uint64_t synchronized_stamp_ns = static_cast<uint64_t>(std::llround(synchronized_stamp * 1e9));
@@ -273,7 +279,18 @@ void LowLevelCmdNode::LowStateMessageHandler(const unitree_go::msg::LowState::Sh
 // Subscribe to DLS2 control signal message and publish low level command to Unitree
 void LowLevelCmdNode::ControlSignalMessageHandler(const dls2_interface::msg::ControlSignal::SharedPtr msg) {
 
+  const auto valid = [](const auto& values) {
+    return values.size() == 12 &&
+           std::all_of(values.begin(), values.end(),
+                       [](double value) { return std::isfinite(value); });
+  };
+  if (!valid(msg->joints_position) || !valid(msg->joints_velocity) ||
+      !valid(msg->joints_torques) || !valid(msg->kp) || !valid(msg->kd)) {
+    return;
+  }
+
   control_signal_ = *msg;
+  last_control_signal_ = std::chrono::steady_clock::now();
   
   // First motors state is FR
   for (int i = 0; i < 3; i++) {  
@@ -313,6 +330,12 @@ void LowLevelCmdNode::ControlSignalMessageHandler(const dls2_interface::msg::Con
 }
 
 void LowLevelCmdNode::LowCmdWrite() {
+    const auto now = std::chrono::steady_clock::now();
+    constexpr auto timeout = std::chrono::milliseconds(100);
+    if (now - last_control_signal_ > timeout || now - last_low_state_ > timeout) {
+      InitLowCmd();
+      last_control_signal_ = {};
+    }
     get_crc(low_cmd_);  // Check motor cmd crc
     low_cmd_pub_->publish(low_cmd_);
 }
@@ -321,7 +344,10 @@ void LowLevelCmdNode::LowCmdWrite() {
 int main(int argc, char** argv) {
   rclcpp::init(argc, argv);
   auto node = std::make_shared<LowLevelCmdNode>();
-  node->Init();
+  if (!node->Init()) {
+    rclcpp::shutdown();
+    return 1;
+  }
   node->Start();
   rclcpp::spin(node);
   rclcpp::shutdown();

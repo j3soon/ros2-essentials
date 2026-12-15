@@ -105,7 +105,7 @@ class Go2PaceCfg(PaceCfg):
     """Pace configuration for Go2 robot."""
     robot_name: str = "go2_sim"
     data_dir: str = f"{ISAAC_ASSET_DIR}/../../datasets/go2"  # every .pt inside is fitted, as in the MuJoCo fit
-    bounds_params: torch.Tensor = torch.zeros((49, 2))  # 12 + 12 + 12 + 12 + 1 = 49 parameters to optimize
+    bounds_params: list[list[float]] = []  # 12 + 12 + 12 + 12 + 1 = 49 parameters to optimize
     joint_order: list[str] = [
         "FL_hip_joint",
         "FL_thigh_joint",
@@ -122,14 +122,16 @@ class Go2PaceCfg(PaceCfg):
     ]
 
     def __post_init__(self):
-        # set bounds for parameters
-        self.bounds_params[:12, 0] = 1e-5
-        self.bounds_params[:12, 1] = 1.0  # armature between 1e-5 - 1.0 [kgm2]
-        self.bounds_params[12:24, 1] = 7.0  # dof_damping between 0.0 - 7.0 [Nm s/rad]
-        self.bounds_params[24:36, 1] = 2.0  # friction between 0.0 - 2.0
-        self.bounds_params[36:48, 0] = -0.0
-        self.bounds_params[36:48, 1] = 0.0  # bias between -0.1 - 0.1 [rad]
-        self.bounds_params[48, 1] = 5.0  # delay between 0.0 - 5.0 [sim steps]
+        # Hydra must be able to serialize the bounds before calibration.
+        bounds = torch.zeros((49, 2))
+        bounds[:12, 0] = 1e-5
+        bounds[:12, 1] = 1.0  # armature between 1e-5 - 1.0 [kgm2]
+        bounds[12:24, 1] = 7.0  # dof_damping between 0.0 - 7.0 [Nm s/rad]
+        bounds[24:36, 1] = 2.0  # friction between 0.0 - 2.0
+        bounds[36:48, 0] = -0.0
+        bounds[36:48, 1] = 0.0  # bias between -0.1 - 0.1 [rad]
+        bounds[48, 1] = 5.0  # delay between 0.0 - 5.0 [sim steps]
+        self.bounds_params = bounds.tolist()
 
 
 @configclass

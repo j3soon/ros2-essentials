@@ -613,12 +613,19 @@ def main() -> None:
 
     # One model is shared across recordings, using gains from the first dataset.
     dataset_kp, dataset_kd = load_dataset_actuator_gains(args.dataset[0])
+    for dataset_path in args.dataset[1:]:
+        kp, kd = load_dataset_actuator_gains(dataset_path)
+        if not (np.array_equal(kp, dataset_kp) and np.array_equal(kd, dataset_kd)):
+            raise ValueError(f"PD gains differ from the first recording: {dataset_path}")
 
+
+    output_dir = args.output_dir or default_output_dir(args.robot)
+    generated_dir = output_dir / "generated"
 
     # Compile once to discover actuator order before assigning the recorded gains.
     fixed_base_xml = _prepare_fixed_base_xml_for_fit(
         args.robot,
-        build_fixed_base_model_xml(args.robot),
+        build_fixed_base_model_xml(args.robot, output_dir=generated_dir),
     )
     fixed_base_spec = mujoco.MjSpec.from_file(str(fixed_base_xml))
     fixed_base_spec.option.timestep = 1.0 / config.frequency_collection
@@ -640,6 +647,7 @@ def main() -> None:
                 actuator_kp,
                 actuator_kd,
             ),
+            output_dir=generated_dir,
         ),
     )
     fixed_base_spec = mujoco.MjSpec.from_file(str(fixed_base_xml))
@@ -733,6 +741,10 @@ def main() -> None:
         resample_true=False,
     )
 
+    # The residual function mutates its spec while evaluating candidates.
+    nominal_xml = fixed_base_spec.to_xml()
+    fitted_spec = fixed_base_spec.copy()
+
     # Estimate all free components together; Jacobian scaling handles mixed units.
     opt_params, opt_result = sysid.optimize(
         initial_params=params,
@@ -743,8 +755,12 @@ def main() -> None:
     )
 
 
-    output_dir = args.output_dir or default_output_dir(args.robot)
     output_dir.mkdir(parents=True, exist_ok=True)
+    opt_params.save_to_disk(output_dir / "parameters.yaml")
+    (output_dir / "nominal.xml").write_text(nominal_xml, encoding="utf-8")
+    sysid.apply_param_modifiers_spec(opt_params, fitted_spec)
+    fitted_spec.compile()
+    (output_dir / "fitted.xml").write_text(fitted_spec.to_xml(), encoding="utf-8")
     
     # Also roll out the unmodified XML model; the initial guess differs from it.
     xml_params = params.copy()

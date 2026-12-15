@@ -174,6 +174,25 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=private \
     /tmp/install_realsense.sh && rm /tmp/install_realsense.sh
 
 # TODO: Add more commands here
+RUN --mount=type=cache,target=/var/cache/apt,sharing=private \
+    sudo apt-get update && sudo apt-get install -y \
+    iproute2 libeigen3-dev python3-venv \
+    ros-$ROS_DISTRO-rosbag2 ros-$ROS_DISTRO-rosidl-generator-dds-idl \
+    && sudo rm -rf /var/lib/apt/lists/*
+COPY --from=sysid_hal --chown=$USERNAME:$USERNAME / /home/$USERNAME/sysid-hal/source/
+RUN cd /home/$USERNAME/sysid-hal \
+    && . /opt/ros/$ROS_DISTRO/setup.sh \
+    && CMAKE_BUILD_PARALLEL_LEVEL=4 colcon build --parallel-workers 2 --base-paths \
+        source/unitree_ros2/cyclonedds_ws/src/unitree/unitree_api \
+        source/unitree_ros2/cyclonedds_ws/src/unitree/unitree_go \
+        source/ros2_ws/src/dls2_interface source/ros2_ws/src/go2_hal \
+        --cmake-args -DBUILD_TESTING=OFF
+RUN --mount=type=cache,target=/home/$USERNAME/.cache/pip,sharing=private,uid=$USER_UID,gid=$USER_UID \
+    python3 -m venv --system-site-packages /home/$USERNAME/sysid-collector \
+    && /home/$USERNAME/sysid-collector/bin/python -m pip install \
+        'torch==2.11.0+cpu' --extra-index-url https://download.pytorch.org/whl/cpu \
+    && /home/$USERNAME/sysid-collector/bin/python -m pip install \
+        'mujoco==3.13.0' 'readchar==4.2.1'
 COPY --chown=$USERNAME:$USERNAME \
      .bashrc /home/$USERNAME/.bashrc
 # TODO: Copy additional files here

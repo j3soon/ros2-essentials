@@ -61,7 +61,9 @@ def parse_args() -> argparse.Namespace:
         default=True,
         help="Show plots interactively (default: true).",
     )
-    parser.add_argument(
+    models = parser.add_mutually_exclusive_group()
+    models.add_argument("--model", type=Path, help="Use an exported fixed-base model XML.")
+    models.add_argument(
         "--original",
         action="store_true",
         help=(
@@ -368,7 +370,10 @@ def main() -> None:
     output_dir.mkdir(parents=True, exist_ok=True)
 
     # Compare either the scene-selected model or the explicitly requested original.
-    if args.original:
+    if args.model is not None:
+        model_xml = args.model.expanduser().resolve()
+        model = mujoco.MjModel.from_xml_path(str(model_xml))
+    elif args.original:
         model, model_xml = _build_eval_model_from_original(args.robot, dataset_path)
     else:
         model, model_xml = _build_eval_model(args.robot, dataset_path)
