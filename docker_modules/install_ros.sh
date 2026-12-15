@@ -63,8 +63,13 @@ export LANG=en_US.UTF-8
 # Setup Sources
 apt-get install -y software-properties-common
 add-apt-repository universe
-export ROS_APT_SOURCE_VERSION=$(curl -s https://api.github.com/repos/ros-infrastructure/ros-apt-source/releases/latest | grep -F "tag_name" | awk -F\" '{print $4}')
-curl -L -o /tmp/ros2-apt-source.deb "https://github.com/ros-infrastructure/ros-apt-source/releases/download/${ROS_APT_SOURCE_VERSION}/ros2-apt-source_${ROS_APT_SOURCE_VERSION}.$(. /etc/os-release && echo $VERSION_CODENAME)_all.deb" # If using Ubuntu derivates use $UBUNTU_CODENAME
+ROS_APT_SOURCE_RELEASES=https://github.com/ros-infrastructure/ros-apt-source/releases
+# Follow the public release redirect without using a GitHub API quota.
+ROS_APT_SOURCE_RELEASE=$(curl -fsSL --retry 3 -o /dev/null -w '%{url_effective}' "$ROS_APT_SOURCE_RELEASES/latest")
+ROS_APT_SOURCE_VERSION=${ROS_APT_SOURCE_RELEASE##*/}
+ROS_APT_SOURCE_CODENAME=$(. /etc/os-release && echo "$VERSION_CODENAME")
+curl -fsSL --retry 3 -o /tmp/ros2-apt-source.deb \
+    "$ROS_APT_SOURCE_RELEASES/download/$ROS_APT_SOURCE_VERSION/ros2-apt-source_$ROS_APT_SOURCE_VERSION.${ROS_APT_SOURCE_CODENAME}_all.deb"
 apt-get install -y /tmp/ros2-apt-source.deb
 rm -rf /tmp/ros2-apt-source.deb
 
