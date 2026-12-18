@@ -21,7 +21,7 @@ From `sysid_ws`, build the default image on an amd64 host. It includes the Go2 c
 
 ```sh
 export USER_UID=$(id -u)
-docker compose -f docker/compose.yaml build
+SYSID_SIMULATION=YES docker compose -f docker/compose.yaml build
 ```
 
 To build a collection-only image, set `SYSID_SIMULATION` to an empty value. Both build modes use the same image tag. This also selects the collection build on hosts where the upstream amd64 simulation lockfile cannot run.
@@ -30,9 +30,71 @@ To build a collection-only image, set `SYSID_SIMULATION` to an empty value. Both
 SYSID_SIMULATION= docker compose -f docker/compose.yaml build
 ```
 
+## Dry run without a robot
+
+Start with the [simulation-enabled image](#build-the-sysid-image). Rehearse the HAL, recording, and dataset export with synthetic ROS messages. Use the bundled Go2 recordings to rehearse calibration and replay.
+
+### Test the HAL without a robot
+
+From `sysid_ws` on the host, create a fresh run directory and open an interactive shell with Docker networking disabled. Keep this container for the mock collection steps.
+
+```sh
+mkdir -p runs
+dry_run_dir="$(mktemp -d runs/go2-dry-run.XXXXXX)"
+printf 'services:\n  sysid-ws:\n    network_mode: none\n' > "$dry_run_dir/isolated.compose.yaml"
+docker compose -f docker/compose.yaml -f "$dry_run_dir/isolated.compose.yaml" \
+    run --rm --no-deps --pull never -e "SYSID_DRY_RUN_DIR=$dry_run_dir" sysid-ws bash --norc
+```
+
+In the container, source the ROS 2 and HAL environments and run the loopback check. It verifies the motion-mode handshake, joint mapping, and stale-command handling.
+
+```bash
+source /opt/ros/humble/setup.bash
+source "$HOME/sysid-hal/install/local_setup.bash"
+python3 ../tests/workspace_smoke/workspaces/sysid_ws/go2_hal_loopback.py
+```
+
+### Rehearse data collection
+
+In the same isolated container, start a mock joint-state publisher and a bag recorder in the run directory, then launch the collector.
+
+```bash
+collector="$PWD/vendor/sim2real-robot-identification/run_collection_quadruped_ros2.py"
+cd "$SYSID_DRY_RUN_DIR"
+
+zeros='[0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]'
+ros2 topic pub -r 100 /blind_state_legged dls2_interface/msg/BlindState \
+    "{joints_position: $zeros, joints_velocity: $zeros}" </dev/null > mock.log 2>&1 &
+mock_pid=$!
+
+ros2 bag record -o bag /blind_state_legged /control_signal_legged \
+    </dev/null > recorder.log 2>&1 &
+bag_pid=$!
+
+SIM2REAL_ROBOT_IDENTIFICATION_SOURCED=1 "$HOME/sysid-collector/bin/python" \
+    "$collector" --ros-args -r /blind_state:=/blind_state_legged
+```
+
+The collector may print permission errors when it tries to adjust process priority. Continue once it displays the `>>>` prompt.
+
+At the prompts, enter `startCollection`, `trajectory`, `chirp`, `1`, and `y`. In this mock run, the chirp takes about 25 seconds. Wait for `Dataset saved to datasets/go2/trajectory_1.pt` and press **Ctrl+C** to stop the collector. Stop the background jobs and wait for the recorder to finalize the bag. The mock publisher can exit with status 2 when interrupted.
+
+```bash
+kill -INT "$bag_pid" "$mock_pid"
+wait "$bag_pid"
+wait "$mock_pid" || true
+ros2 bag info bag
+```
+
+Check that both topics contain messages and that `datasets/go2/trajectory_1.pt` exists in the run directory.
+
+### Rehearse calibration and replay
+
+Exit the mock container and return to `sysid_ws` on the host. Use the bundled Go2 recordings for [MuJoCo fitting](#reproduce-the-offline-mujoco-fit) and [held-out replay](#evaluate-a-held-out-recording). For a GPU smoke check, follow the [kitless Isaac Lab/PACE workflow](#kitless-isaac-lab-and-pace).
+
 ## Reproduce the offline MuJoCo fit
 
-From `sysid_ws`, open a shell in the default image. Use the preinstalled MuJoCo 3.13.0 environment with its SysID extras and PyTorch 2.11 CPU. These commands use the bundled, trusted DLS `.pt` files.
+From `sysid_ws` on the host, open a fresh shell in the simulation-enabled image. Use the preinstalled MuJoCo 3.13.0 environment with its SysID extras and PyTorch 2.11 CPU. These commands use the bundled, trusted DLS `.pt` files.
 
 ```sh
 docker compose -f docker/compose.yaml run --rm --no-deps --pull never sysid-ws bash --norc
@@ -41,33 +103,38 @@ docker compose -f docker/compose.yaml run --rm --no-deps --pull never sysid-ws b
 ```sh
 export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MPLBACKEND=Agg
 identification=vendor/sim2real-robot-identification
+mkdir -p runs
+fit_dir="$(mktemp -d runs/go2-all-five.XXXXXX)"
 "$HOME/sysid-simulation/mujoco/bin/python" "$identification/sysid_mujoco/my_fit.py" \
     --robot go2 \
     --dataset "$identification"/datasets/go2/excitation_*.pt \
               "$identification/datasets/go2/trajectory_1.pt" \
-    --output-dir runs/go2-all-five
+    --output-dir "$fit_dir"
 ```
 
 This estimates per-joint damping, armature and friction loss from four independent excitations and one chirp. The fit saves `report.html`, `parameters.yaml`, and `nominal.xml` and `fitted.xml` for fixed-base replay. The XML exports reference model assets in the checkout. Keep the checkout with the results and record the revision, options and dataset paths for each fit.
 
 ### Evaluate a held-out recording
 
-Fit the excitation recordings and reserve the chirp for replay. The following commands work in Bash.
+Use the same MuJoCo container shell or start a fresh one as shown above. Fit the excitation recordings and reserve the chirp for replay. Both replays write their results under the new fit directory.
 
 ```bash
+export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MPLBACKEND=Agg
 identification=vendor/sim2real-robot-identification
 mujoco_python="$HOME/sysid-simulation/mujoco/bin/python"
+mkdir -p runs
+fit_dir="$(mktemp -d runs/go2-four-fit.XXXXXX)"
 "$mujoco_python" "$identification/sysid_mujoco/my_fit.py" \
     --robot go2 \
     --dataset "$identification"/datasets/go2/excitation_*.pt \
-    --output-dir runs/go2-four-fit
+    --output-dir "$fit_dir"
 
 for model in nominal fitted; do
     "$mujoco_python" "$identification/sysid_mujoco/eval_fit.py" \
         --robot go2 \
         --dataset "$identification/datasets/go2/trajectory_1.pt" \
-        --model "runs/go2-four-fit/${model}.xml" \
-        --output-dir "runs/go2-chirp-${model}" --no-show
+        --model "$fit_dir/$model.xml" \
+        --output-dir "$fit_dir/replay-$model" --no-show
 done
 ```
 
@@ -79,7 +146,7 @@ After the actuator-only fit, repeat the fit with `--identify-link-mass`, then `-
 
 ## Kitless Isaac Lab and PACE
 
-Start the default image with the GPU Compose override. The image includes the upstream Pixi environment with Isaac Lab 3.0.0 and Python 3.12. The fit uses the Newton/MJWarp backend and stores Warp's kernel cache in the workspace. The default scene loads ground and sky assets from NVIDIA's asset server, so run this fit with internet access.
+From `sysid_ws` on the host, start the simulation-enabled image with the GPU Compose override. This step requires an NVIDIA GPU available to Docker and internet access for the default scene assets. The image includes Isaac Lab 3.0.0 and Python 3.12. The Newton/MJWarp backend reuses Warp's kernel cache across runs.
 
 ```sh
 docker compose -f docker/compose.yaml -f docker/compose.gpu.yaml \
@@ -89,15 +156,17 @@ docker compose -f docker/compose.yaml -f docker/compose.gpu.yaml \
 ```sh
 mkdir -p runs/warp-cache
 export WARP_CACHE_PATH="$(realpath runs/warp-cache)"
+export PACE_ROOT="$(mktemp -d "$PWD/runs/go2-pace.XXXXXX")"
 identification="$(realpath vendor/sim2real-robot-identification)"
 "$HOME/bin/pixi" run --as-is -e isaaclab --manifest-path "$HOME/sysid-simulation/isaaclab/pixi.toml" \
     python "$identification/sysid_isaaclab/my_fit.py" \
     --dataset "$identification"/datasets/go2/excitation_*.pt \
               "$identification/datasets/go2/trajectory_1.pt" \
-    --visualizer none physics=newton_mjwarp hydra.run.dir="$PWD/runs/go2-pace"
+    --visualizer none physics=newton_mjwarp --num_envs 80 \
+    env.sim2real.cmaes.max_iteration=1 "hydra.run.dir=$PACE_ROOT/hydra"
 ```
 
-For a short check of the pipeline add `--num_envs 80 env.sim2real.cmaes.max_iteration=1`. This ran one CMA-ES iteration over all five recordings on an NVIDIA RTX PRO 6000.
+This runs one CMA-ES iteration across all five recordings. Look for `CMA-ES optimization finished`. The Hydra configuration is under `$PACE_ROOT/hydra/` and the PACE checkpoints and logs are under `$PACE_ROOT/logs/pace/go2_sim/`. Increase the iteration limit and choose an environment count that fits the GPU for a full calibration.
 
 Inspect the upstream results before copying parameters. At the pinned revision `robot_model/go2/isaaclab_identified_parameters.py` assigns `bias` twice, leaving a scalar in place of the per-joint values. Prefer freshly fitted output with explicit joint names and parameter types. [Published Go2 parameter file](https://github.com/iit-DLSLab/sim2real-robot-identification/blob/253bf7ca53ca3519c20b58c27a8676a014441448/robot_model/go2/isaaclab_identified_parameters.py)
 
@@ -151,18 +220,3 @@ Pass explicit paths to the new `.pt` recordings to the offline fit. Reserve a se
 Map the fitted values by joint and link name into the locomotion training model. Check units, joint order, actuator semantics and inertial reference frames. Preserve the training model's floating base and collision geometry and recheck closed-loop locomotion before deployment. The fixed-base data cannot fully identify floating-base or contact dynamics. [ROS 2 Essentials Go2 simulation](../go2-ws/index.md)
 
 To bring up another robot, reuse the offline workflow with its model and recordings. Supply its own ROS interfaces, joint ordering, motion limits and trajectory configuration for hardware collection.
-
-## Test the HAL without a robot
-
-From the repository root, use the built SysId image and run the HAL against synthetic ROS messages in a network-isolated container.
-
-```sh
-docker compose -f sysid_ws/docker/compose.yaml -f - run --rm --no-deps --pull never -T \
-    sysid-ws bash -c 'source /opt/ros/humble/setup.bash &&
-        source /home/user/sysid-hal/install/local_setup.bash &&
-        python3 /home/ros2-essentials/tests/workspace_smoke/workspaces/sysid_ws/go2_hal_loopback.py' <<'YAML'
-services:
-  sysid-ws:
-    network_mode: none
-YAML
-```
